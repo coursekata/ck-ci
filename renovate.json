@@ -14,8 +14,8 @@
     },
     {
       "customType": "regex",
-      "description": "The gitleaks version the quality workflow downloads, written under a renovate comment that names its datasource and package, since no action installs it.",
-      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "description": "The gitleaks version scan-secrets-action downloads, written under a renovate comment that names its datasource and package, since no action installs it.",
+      "managerFilePatterns": ["/^quality/[^/]+-action/action\\.ya?ml$/"],
       "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+[A-Za-z_-]+:\\s*(?<currentValue>v\\S+)"]
     }
   ],
@@ -40,7 +40,7 @@
       "groupName": "BuildKit and buildx"
     },
     {
-      "description": "The quality workflow, this repository's own hook and the OpenTofu bar's hook config each name a gitleaks version. One pull request moves every copy, so the bar's local gitleaks never trails the history scan.",
+      "description": "scan-secrets-action, this repository's own hook and the OpenTofu bar's hook config each name a gitleaks version. One pull request moves every copy, so the bar's local gitleaks never trails the history scan.",
       "matchPackageNames": ["gitleaks/gitleaks"],
       "groupName": "gitleaks"
     }

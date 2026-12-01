@@ -9,8 +9,11 @@ The repository is public, so a workflow in either organization calls it with no 
 | Path | Called by |
 |---|---|
 | `image/build-action`, `image/check-health-action`, `image/push-action` and `image/release-action` | A repository's image workflow. Each image is built once and tested on that build, the caller's checks run before anything is pushed, the push sends exactly the tested bytes, and only the head of the branch releases: a release copies that digest when it differs from the latest release and does nothing for an unchanged image. A consumer pins a release by digest, and Renovate moves the pin. [`image/README.md`](image/README.md) is the contract. |
-| `.github/workflows/quality.yml` | Any repository's `ci.yml`, for the secret and CVE scans. |
-| `.github/workflows/tf-quality.yml`, with the hook config it runs and its own hooks' scripts in `tf-quality/` | Each OpenTofu repository's `ci.yml`, in place of `quality.yml`, which it runs. |
+| `quality/scan-secrets-action` and `quality/scan-cves-action` | A step in any repository's CI job, for the secret scan and the CVE scan. |
+| `quality/run-hooks-action` | A step in any repository's CI job, to run that repository's own pre-commit hooks. |
+| `tf-quality/check-action`, with the hook config it runs and its own hooks' scripts in `tf-quality/` | A step in an OpenTofu repository's CI job, for the OpenTofu checks. |
+| `.github/workflows/quality.yml` | Any repository's `ci.yml`, to run both scans as a job of their own. |
+| `.github/workflows/tf-quality.yml` | Each OpenTofu repository's `ci.yml`, to run both scans and the OpenTofu checks as a job of their own. |
 | `.github/workflows/renovate.yml` | The Renovate workflow of a repository whose CI holds cloud credentials. |
 | `renovate/default.json` | Every repository's `renovate.json`, through `extends`. |
 | `renovate/ecr-image-pin.json` | A consumer's `renovate.json`, through `extends`, for each tfvars pin of an image the image pipeline released. |
@@ -30,13 +33,22 @@ jobs:
       - uses: coursekata/ck-ci/image/build-action@vX.Y.Z
 ```
 
-Releases follow SemVer. While the version is 0.y.z, MINOR marks a change a caller must make and PATCH covers everything else. A release is a new tag, never a moved one, and a lightweight one: `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`. Actions resolves a same-repository reference inside a called workflow, such as `tf-quality.yml`'s call to `quality.yml`, at the object the caller's tag names, and an annotated tag's object is the tag, not its commit, so a caller on an annotated tag fails at startup with no jobs. GitHub has confirmed the bug and given no date for a fix.
+Releases follow SemVer. While the version is 0.y.z, MINOR marks a change a caller must make and PATCH covers everything else. A release is a new tag, never a moved one, and a lightweight one: `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`. Actions resolves a same-repository reference inside a called workflow at the object the caller's tag names, and an annotated tag's object is the tag, not its commit, so a workflow that calls another here would fail a caller on an annotated tag at startup with no jobs. GitHub has confirmed the bug and given no date for a fix.
 
-## Quality bars (`quality.yml` and `tf-quality.yml`)
+## Quality checks (`quality/` and `tf-quality/`)
 
-`quality.yml` is the bar any repository needs, whatever it is written in: a full-history scan for committed secrets, since a secret committed and later deleted is still disclosed to anyone who can clone, and a CVE scan over any lockfile the caller declares. `tf-quality.yml` is the bar for an OpenTofu repository, and it runs `quality.yml` too, so an OpenTofu repository makes one call and cannot take half the bar. Its checks are the hooks in [`tf-quality/pre-commit-config.yaml`](tf-quality/pre-commit-config.yaml), which the workflow runs with prek over every tracked file. It bans plan-time code-execution constructs, JSON configuration, which the ban cannot read, and a committed `testing = true` before anything initialises, then runs `tofu fmt`, `tofu validate` in every directory with a `.tf` or `.tofu` file, `tflint`, one `trivy config` from the root and `tofu test`. Each hook runs even when one before it failed, though a failed ban stops them all, since the first init runs provider code.
+Each check is an action, and a workflow is a job that runs a standard set of them. A workflow holds no check of its own, so a repository gets the same check whether it calls the workflow or runs the action as a step. Every action needs no secret from the caller, runs on a GitHub-hosted Linux runner, runs its tools at the versions pinned here, and never reads the caller's `.pre-commit-config.yaml`, apart from `run-hooks-action`, which runs it. A tool version moves here, in a release, so a caller's checks change only when it moves to that release.
 
-Both workflows run their own checks, at the versions pinned here, and neither reads the caller's `.pre-commit-config.yaml`. A caller's `.tflint.hcl` and `.trivyignore` set how strict a tool is, not whether it runs, and the bar needs a `.tflint.hcl` at the repository root. Both are credential-free. A tool version moves here, in a release, so a caller's bar changes only when it moves to that release.
+| Action | What it fails on | What the caller's job gives it |
+|---|---|---|
+| `quality/scan-secrets-action` | A secret anywhere in the history, since a secret committed and later deleted is still disclosed to anyone who can clone. | A checkout with `fetch-depth: 0`. It fails on a shallow one rather than scan a single commit. |
+| `quality/scan-cves-action` | A non-development dependency in any lockfile with a known, fixed HIGH or CRITICAL CVE. | A checkout. |
+| `tf-quality/check-action` | The hooks in [`tf-quality/pre-commit-config.yaml`](tf-quality/pre-commit-config.yaml), run with prek over every tracked file. | A checkout with a `.tflint.hcl` at its root, and `tofu-version` when the default is not the version the repository requires. |
+| `quality/run-hooks-action` | The repository's own hooks, run with prek over every tracked file. | A checkout, and whatever those hooks need installed. |
+
+`check-action` bans plan-time code-execution constructs, JSON configuration, which the ban cannot read, and a committed `testing = true` before anything initialises, then runs `tofu fmt`, `tofu validate` in every directory with a `.tf` or `.tofu` file, `tflint`, one `trivy config` from the root and `tofu test`. Each hook runs even when one before it failed, though a failed ban stops them all, since the first init runs provider code. A caller's `.tflint.hcl` and `.trivyignore` set how strict a tool is, not whether it runs.
+
+**The workflows are the standard sets.** `quality.yml` runs both scans in one job. `tf-quality.yml` runs both scans and then `check-action` in one job, so an OpenTofu repository makes one call and cannot take half of it. A repository calls a workflow when it wants no decisions and can spare the job:
 
 ```yaml
 jobs:
@@ -48,28 +60,39 @@ jobs:
 
 Set `tofu_version` to the exact OpenTofu version the calling repository requires, or omit the input to use the default in the selected ck-ci release.
 
-**The bar's hooks run before a push too.** A repository copies the bar's hook config into its own `.pre-commit-config.yaml`, with ck-ci at the release it calls the workflow at, and Renovate's `pre-commit` manager moves both revs. The bar's own hooks take the file names prek passes, so on a commit they check only what it touches, apart from trivy, which scans the whole repository once whenever an OpenTofu file changes. `tofu test` runs on push instead, over every commit being pushed, since it takes tens of seconds in a large repository; `prek install` installs both hooks when the copy keeps the bar's `default_install_hook_types`, and a clone whose hooks were installed before needs `prek install` again. It runs every suite whose module tree, as `tofu get` resolves it, holds a changed file: a change inside a module runs the suite of every module that calls it, and no other. Given every file, as the workflow gives it, it runs every suite.
-
-**A repository's own hooks are its own.** One that wants them in CI runs them in a job of its own and skips the hooks the bar already runs. Nothing in that job installs OpenTofu, so a hook added later that needs it fails there rather than repeat the bar:
+**A repository that would rather not pay for another job runs the actions as steps in one it already has.** GitHub bills each job a whole minute at least, and the scans take seconds. The scans and `check-action` go first, before `run-hooks-action` and any other step that installs or runs the repository's code, so they read the repository as it was committed and nothing that code left behind. Each later check runs after a failure too, so one run reports all of them:
 
 ```yaml
-  hooks:
+  check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@<sha>
-      - uses: j178/prek-action@<sha>
-        env:
-          SKIP: tofu-ban,tofu-testing-guard,terraform_fmt,terraform_validate,terraform_tflint,terraform_trivy,tofu-test,gitleaks-system
         with:
-          prek-version: "<version>"
-          extra-args: --all-files
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: coursekata/ck-ci/quality/scan-secrets-action@vX.Y.Z
+      - if: ${{ !cancelled() }}
+        uses: coursekata/ck-ci/quality/scan-cves-action@vX.Y.Z
+      # ...the repository's own setup, hooks and tests
 ```
 
-Replace `<sha>` with each action's full commit SHA and `<version>` with an exact prek release chosen by the calling repository.
+A job that runs the checks this way should grant `contents: read` and hold no cloud credentials. The scanners are other projects' binaries, and one of them downloads a database. `check-action` runs the providers and tflint plugins the repository names, and it gives tflint the job's run token to fetch them with.
 
-A copy of the bar's hooks that drifts costs a red CI run, not a weaker bar.
+**A repository's own hooks are its own.** One that wants them in CI runs `run-hooks-action` after installing what they need. It always skips `gitleaks-system`, since a hook sees the working tree and `scan-secrets-action` scans the history. `skip-tf-quality: 'true'` skips every hook `check-action` runs, for a repository that copies them into its own config, and `skip` names any others:
 
-This repository calls both workflows locally from `ci.yml`, `tf-quality.yml` against the fixture in `tf-quality/tests/fixture`, so a change to either runs on its own pull request before any caller can pin it.
+```yaml
+      - uses: coursekata/ck-ci/quality/run-hooks-action@vX.Y.Z
+        with:
+          skip-tf-quality: "true"
+```
+
+**The OpenTofu hooks run before a push too.** A repository copies `check-action`'s hook config into its own `.pre-commit-config.yaml`, with ck-ci at the release it pins, and Renovate's `pre-commit` manager moves both revs. The hooks take the file names prek passes, so on a commit they check only what it touches, apart from trivy, which scans the whole repository once whenever an OpenTofu file changes. `tofu test` runs on push instead, over every commit being pushed, since it takes tens of seconds in a large repository; `prek install` installs both hooks when the copy keeps the config's `default_install_hook_types`, and a clone whose hooks were installed before needs `prek install` again. It runs every suite whose module tree, as `tofu get` resolves it, holds a changed file: a change inside a module runs the suite of every module that calls it, and no other. Given every file, as `check-action` gives it, it runs every suite. A copy that drifts costs a red CI run, not a weaker check.
+
+**A workflow runs its own repository's actions at its own commit.** A path inside a called workflow resolves in the caller's checkout, so each workflow first fetches this repository at the commit the caller pinned and runs the actions from there. A caller on a release therefore runs that release's actions, whether it calls the workflow or the actions.
+
+This repository calls both workflows locally from `ci.yml`, `tf-quality.yml` against the fixture in `tf-quality/tests/fixture`, and runs its own hooks through `run-hooks-action`, so a change to a workflow or an action runs on its own pull request before any caller can pin it.
 
 ## Dependency updates (`renovate.yml` and `renovate/default.json`)
 
@@ -107,14 +130,14 @@ A repository-scoped token cannot write under `.github/workflows`, so the preset 
 
 ## Working here
 
-Run `prek install` once. The hooks need `gitleaks`, `jq`, `tofu`, `shellcheck`, the `python3` that `.python-version` pins, and `bats` with its `bats-support` and `bats-assert` libraries. shellcheck is needed on `PATH` because actionlint checks the workflows' scripts only with it there; prek installs actionlint, the shellcheck hook, ruff, Pyrefly and Renovate's config validator itself. On macOS:
+Run `prek install` once. The hooks need `gitleaks`, `jq`, `yq`, `tofu`, `shellcheck`, the `python3` that `.python-version` pins, and `bats` with its `bats-support` and `bats-assert` libraries. shellcheck is needed on `PATH` because actionlint checks the workflows' scripts only with it there; prek installs actionlint, the shellcheck hook, ruff, Pyrefly and Renovate's config validator itself. On macOS:
 
 ```sh
-brew install prek gitleaks jq opentofu shellcheck bats-core
+brew install prek gitleaks jq yq opentofu shellcheck bats-core
 brew tap bats-core/bats-core
 brew trust --formula bats-core/bats-core/bats-support
 brew trust --formula bats-core/bats-core/bats-assert
 brew install bats-support bats-assert
 ```
 
-The image and tf-quality tests run with the hooks. `release-action`'s tests are Python and the rest are bats suites; the tf-quality ones run real `tofu` on small modules that use only its built-in provider. The image integration suite in `image/tests/integration/` is bats too, but stays out of the hooks: it needs Docker, crane on PATH, a registry on `localhost:5000` and a docker-container builder as the current builder, which `.github/workflows/ci.yml` sets up.
+The image, quality and tf-quality tests run with the hooks. `release-action`'s tests are Python and the rest are bats suites; the tf-quality ones run real `tofu` on small modules that use only its built-in provider. The image integration suite in `image/tests/integration/` is bats too, but stays out of the hooks: it needs Docker, crane on PATH, a registry on `localhost:5000` and a docker-container builder as the current builder, which `.github/workflows/ci.yml` sets up.

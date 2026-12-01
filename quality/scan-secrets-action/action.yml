@@ -1,0 +1,26 @@
+name: scan-secrets-action
+description: Fails if the checked-out repository's history holds a committed secret.
+
+# Scans the whole commit graph, not the tip: a secret that was committed and later deleted is still
+# disclosed to anyone who can clone, so a working-tree scan would call that repository clean. The
+# caller checks out with fetch-depth 0, and this fails on a shallow checkout rather than scan one
+# commit. Confirmed false positives are suppressed per-finding in the caller's .gitleaksignore (an
+# auditable fingerprint), never by narrowing the scan. Run it before any step that runs the
+# repository's dependencies. Needs no credentials.
+
+runs:
+  using: composite
+  steps:
+    # A pinned binary rather than gitleaks/gitleaks-action: that action needs a GITLEAKS_LICENSE
+    # secret for organization-owned repos. The checksum comes from the release, so only the version
+    # is written here.
+    - name: Install gitleaks
+      shell: bash
+      env:
+        # renovate: datasource=github-releases depName=gitleaks/gitleaks
+        GITLEAKS_VERSION: v8.30.1
+      run: '"$GITHUB_ACTION_PATH/install-gitleaks.sh"'
+
+    - name: Scan the full history for committed secrets
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/scan-secrets.sh"'

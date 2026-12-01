@@ -1,0 +1,61 @@
+name: check-action
+description: Runs the OpenTofu bar over every tracked file of the checked-out repository.
+
+# The checks are tf-quality/pre-commit-config.yaml, run with prek whatever the caller's own hooks
+# say: a caller's .tflint.hcl and .trivyignore set how strict a tool is, not whether it runs. The
+# bar's own hooks run from the copy of this repository the action was delivered in, so a caller
+# pinned to a release runs that release's checks.
+#
+# Needs no credentials: validate and test init with -backend=false, tofu test drives the suites' mock
+# providers, and trivy fetches only its public checks. It does run code the repository names, its
+# providers and tflint's plugins, with the job's run token in reach, so the job should hold
+# contents: read and nothing else. tflint and trivy are pinned here, and Renovate keeps them current.
+
+inputs:
+  tofu-version:
+    description: OpenTofu version to install for the calling repository.
+    default: "1.13.2" # bump manually (not a Dependabot-tracked ecosystem)
+
+runs:
+  using: composite
+  steps:
+    - name: Install OpenTofu
+      uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+      with:
+        tofu_version: ${{ inputs.tofu-version }}
+        tofu_wrapper: false
+
+    - name: Install tflint
+      uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+      with:
+        tflint_version: v0.65.0
+
+    - name: Install trivy
+      uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+      with:
+        version: v0.76.1
+
+    # One provider cache for every directory's init, so a provider many directories use is
+    # downloaded and unpacked once rather than once per directory on the runner's disk.
+    - name: Share one provider cache across directories
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/tofu-plugins"
+        echo "TF_PLUGIN_CACHE_DIR=$RUNNER_TEMP/tofu-plugins" >> "$GITHUB_ENV"
+
+    - name: Point the bar's own hooks at this copy of them
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/write-config.sh" "$RUNNER_TEMP/tf-quality.yaml"'
+
+    # tflint fetches its plugins from the GitHub API, where an anonymous client gets 60 requests an
+    # hour shared across the runner's IP, so it uses the ambient run token. No cache: the bar's
+    # tools come fresh from their pinned revs on every run.
+    - uses: j178/prek-action@44924fe9ef4a6f88253c4b6b1bf11c689d3ce53d # v3.1.0
+      env:
+        # prek reads PREK_SKIP before SKIP, so a value an earlier step exported cannot replace this.
+        PREK_SKIP: gitleaks-system
+        GITHUB_TOKEN: ${{ github.token }}
+      with:
+        cache: false
+        prek-version: "0.5.9"
+        extra-args: --config ${{ runner.temp }}/tf-quality.yaml --stage pre-push --all-files
