@@ -1,7 +1,10 @@
 # actionlint v1.7.12 does not yet know the job.workflow_* properties GitHub documents, which a
-# reusable workflow uses to read files from its own repository at its own commit. Drop the ignore
+# reusable workflow uses to fetch its own repository's actions at its own commit. Drop the ignores
 # once actionlint knows them.
 paths:
+  .github/workflows/quality.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined in object type'
   .github/workflows/tf-quality.yml:
     ignore:
       - 'property "workflow_(repository|sha)" is not defined in object type'
