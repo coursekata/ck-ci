@@ -26,10 +26,10 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "renovatebot/pre-commit-hooks publishes several releases a day, so something has always just cleared the seven-day soak and there is permanently an open pull request for it — merging faster never catches up. The hook only validates a Renovate config file, so nothing downstream needs it current to the hour; it batches monthly instead. Ungrouped so the schedule applies to it rather than to whatever else shares its group.",
+      "description": "renovatebot/pre-commit-hooks publishes several releases a day, so something has always just cleared the seven-day soak and there is permanently an open pull request for it — merging faster never catches up. The hook only validates a Renovate config file, so nothing downstream needs it current to the hour; it batches monthly instead. Some consumers run Renovate only on Monday mornings, and a schedule's day of month and day of week must both match, so the schedule is the first Monday of the month. Ungrouped so the schedule applies to it rather than to whatever else shares its group.",
       "matchPackageNames": ["renovatebot/pre-commit-hooks"],
       "groupName": null,
-      "schedule": ["* * 1 * *"]
+      "schedule": ["* * 1-7 * 1"]
     }
   ]
 }
