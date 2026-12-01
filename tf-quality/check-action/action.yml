@@ -50,7 +50,7 @@ runs:
     # tflint fetches its plugins from the GitHub API, where an anonymous client gets 60 requests an
     # hour shared across the runner's IP, so it uses the ambient run token. No cache: the bar's
     # tools come fresh from their pinned revs on every run.
-    - uses: j178/prek-action@44924fe9ef4a6f88253c4b6b1bf11c689d3ce53d # v3.1.0
+    - uses: j178/prek-action@ffc18817213fd6a7359ef0c4a8f3bcbc1590bee2 # v3.1.2
       env:
         # prek reads PREK_SKIP before SKIP, so a value an earlier step exported cannot replace this.
         PREK_SKIP: gitleaks-system
