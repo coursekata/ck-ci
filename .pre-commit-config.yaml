@@ -31,7 +31,7 @@ repos:
     rev: v0.11.0.1
     hooks:
       - id: shellcheck
-        files: ^(image|tf-quality)/
+        files: ^(image|quality|tf-quality)/
         types_or: [shell, bats]
 
   # release-action's script and its tests.
@@ -65,12 +65,21 @@ repos:
         pass_filenames: false
         require_serial: true
 
-      # Runs the bar's own hook scripts on small trees built per test; needs tofu and jq.
+      # Runs the bar's own hook scripts on small trees built per test; needs tofu, jq and yq.
       - id: tf-quality-tests
         name: tf-quality hook tests
         entry: bats tf-quality/tests
         language: system
         files: ^tf-quality/
+        pass_filenames: false
+        require_serial: true
+
+      # Runs the quality actions' scripts in small repositories built per test; needs yq.
+      - id: quality-tests
+        name: quality action tests
+        entry: bats quality/tests
+        language: system
+        files: ^(quality/|tf-quality/pre-commit-config\.yaml$)
         pass_filenames: false
         require_serial: true
 

@@ -1,0 +1,37 @@
+name: scan-cves-action
+description: Fails if a lockfile in the checked-out repository declares a non-development dependency with a known, fixed HIGH or CRITICAL CVE.
+
+# Bites wherever a repository declares a lockfile; one that carries none passes trivially, which is
+# what keeps this uniform across the org. A repository that later grows a lockfile is gated the day
+# it lands rather than the day someone remembers to wire it up. Run it before any step that runs the
+# repository's dependencies. Needs no credentials: trivy fetches its public vulnerability database.
+
+runs:
+  using: composite
+  steps:
+    - name: Install trivy
+      uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+      with:
+        version: v0.76.1
+
+    - name: Gate on known-vulnerable dependencies
+      shell: bash
+      # --severity HIGH,CRITICAL: the floor a merge should block on. Gating on MEDIUM across a
+      # transitive tree trains people to wave the check through, which costs more than it buys.
+      # --ignore-unfixed: a CVE with no released fix has no action a PR author can take, and a
+      # gate nobody can clear is a gate that gets switched off.
+      # --skip-dirs: vendored Terraform modules ship Terratest fixtures with their own go.mod,
+      # not our dependency tree, and present only where a root has been init'd, so they would
+      # make the result depend on whether someone had run tofu init. This is the only skip that
+      # earns its place; anything broader would narrow the gate for no measured benefit.
+      #
+      # Known limitation: trivy suppresses development and test dependency groups unless given
+      # --include-dev-deps, so a vulnerable dev-group dependency is not gated today.
+      run: |
+        trivy fs --scanners vuln \
+          --severity HIGH,CRITICAL \
+          --ignore-unfixed \
+          --skip-dirs '**/.terraform' \
+          --exit-code 1 \
+          --no-progress \
+          .

@@ -1,12 +1,14 @@
-# The OpenTofu bar. tf-quality.yml runs this file with prek over every tracked file, with ck-ci at the
-# workflow's own commit and gitleaks skipped, since quality.yml scans the full history. A repository
-# copies it to run the same checks before a push, and Renovate keeps the revs current. They need tofu,
-# tflint, trivy, gitleaks and jq on PATH, and a .tflint.hcl at the repository root.
+# The OpenTofu bar. check-action runs this file with prek over every tracked file, with this
+# repository's own hooks run from its copy of them and gitleaks skipped, since scan-secrets-action
+# scans the full history. A repository copies it to run the same checks before a push, and Renovate
+# keeps the revs current. They need tofu, tflint, trivy, gitleaks and jq on PATH, and a .tflint.hcl
+# at the repository root.
 # tofu test takes tens of seconds in a large repository, so it runs on push, over every commit pushed,
-# and every other hook on commit as well. The workflow runs the push stage, so it runs every hook.
+# and every other hook on commit as well. The action runs the push stage, so it runs every hook.
 default_install_hook_types: [pre-commit, pre-push]
 repos:
-  # Third-party hooks are pinned by commit, as actions are, since the workflow runs them with its token.
+  # Third-party hooks are pinned by commit, as actions are, since check-action runs them with the
+  # job's token.
   - repo: https://github.com/gitleaks/gitleaks
     rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # frozen: v8.30.1
     hooks:
