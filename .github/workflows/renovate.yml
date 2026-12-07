@@ -48,7 +48,7 @@ jobs:
 
       # The session lands in the job's environment, which is what the next step forwards.
       - if: inputs.aws_role_arn != ''
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ inputs.aws_role_arn }}
           role-session-name: renovate-${{ github.run_id }}
@@ -58,7 +58,7 @@ jobs:
       # when no hostRules name a password, so the role's session is all it needs. The action
       # forwards only the variables its env-regex matches; with a role, the session's four join the
       # action's own default list (v46.3.0), and without one the default stands and nothing warns.
-      - uses: renovatebot/github-action@ebcbb513d07ead4d9c0c2139064301db05e84a3e # v46.3.15
+      - uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
         with:
           token: ${{ github.token }}
           env-regex: ${{ inputs.aws_role_arn != '' && '^(?:RENOVATE_\w+|LOG_LEVEL|GITHUB_COM_TOKEN|NODE_OPTIONS|NO_COLOR|(?:HTTPS?|NO)_PROXY|(?:https?|no)_proxy|AWS_(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|REGION))$' || '' }}
