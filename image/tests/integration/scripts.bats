@@ -130,11 +130,16 @@ print(f"unchanged={str(compare(read_configs(sys.argv[2]), read_configs(sys.argv[
   assert_line "platforms=[]"
 }
 
-@test "the tests run on the built image, a failing test fails, and a test stage that never uses it is refused" {
+@test "the tests run on the built image, a failing test fails with the end of its log as the summary, and a test stage that never uses it is refused" {
   IMAGE_BUILD_TEST=app-test run "$SCRIPTS/build-action/test-image.sh"
   assert_success
+  run cat "$GITHUB_STEP_SUMMARY"
+  assert_output ""
   IMAGE_BUILD_TEST=app-failing-test run "$SCRIPTS/build-action/test-image.sh"
   assert_failure
+  assert_output --regexp 'ERROR: .*grep -qx v2 /app/version'
+  assert_line "::error::app-failing-test did not build, so the image's tests did not pass."
+  run cat "$GITHUB_STEP_SUMMARY"
   assert_output --regexp 'ERROR: .*grep -qx v2 /app/version'
   IMAGE_BUILD_TEST=app-unrelated-test run "$SCRIPTS/build-action/test-image.sh"
   assert_failure
